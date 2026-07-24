@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using BillTrackerApp.Models;
+using BillTrackerApp.Services;
 
 namespace BillTrackerApp.ViewModels;
 
@@ -36,8 +37,23 @@ public class BillViewModel : INotifyPropertyChanged
 
     public BillViewModel()
     {
-        InitializeSampleData();
         ((INotifyCollectionChanged)Bills).CollectionChanged += (s, e) => RecalculateTotals();
+
+        var loadedBills = DataService.LoadBills();
+        if (loadedBills.Count > 0)
+        {
+            foreach (var bill in loadedBills)
+            {
+                bill.PropertyChanged += (s, e) => RecalculateTotals();
+                Bills.Add(bill);
+            }
+        }
+        else
+        {
+            InitializeSampleData();
+        }
+
+        RecalculateTotals();
     }
 
     private void InitializeSampleData()
@@ -57,7 +73,15 @@ public class BillViewModel : INotifyPropertyChanged
             AmountOn1st = amountOn1st,
             AmountOn15th = amountOn15th
         };
-        bill.PropertyChanged += (s, e) => RecalculateTotals();
+        bill.PropertyChanged += (s, e) =>
+        {
+            RecalculateTotals();
+            // Auto-save when payment status changes
+            if (e.PropertyName == nameof(Bill.IsPaidOn1st) || e.PropertyName == nameof(Bill.IsPaidOn15th))
+            {
+                SaveData();
+            }
+        };
         return bill;
     }
 
@@ -65,12 +89,14 @@ public class BillViewModel : INotifyPropertyChanged
     {
         Bills.Add(CreateBill(name, amountOn1st, amountOn15th));
         RecalculateTotals();
+        SaveData();
     }
 
     public void RemoveBill(Bill bill)
     {
         Bills.Remove(bill);
         RecalculateTotals();
+        SaveData();
     }
 
     public void EditBill(Bill bill, string name, decimal amountOn1st, decimal amountOn15th)
@@ -79,6 +105,12 @@ public class BillViewModel : INotifyPropertyChanged
         bill.AmountOn1st = amountOn1st;
         bill.AmountOn15th = amountOn15th;
         RecalculateTotals();
+        SaveData();
+    }
+
+    private void SaveData()
+    {
+        DataService.SaveBills(Bills);
     }
 
     private void RecalculateTotals()
